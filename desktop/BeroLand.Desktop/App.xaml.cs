@@ -15,6 +15,10 @@ public partial class App : System.Windows.Application
         base.OnStartup(e);
 
         _islandWindow = new IslandWindow();
+        _islandWindow.ReminderTriggered += (title, message) =>
+        {
+            _trayIcon?.ShowBalloonTip(5000, title, message, Forms.ToolTipIcon.Info);
+        };
         _islandWindow.Show();
 
         SetupTrayIcon();

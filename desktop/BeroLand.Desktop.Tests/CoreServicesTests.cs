@@ -139,40 +139,56 @@ public class CoreServicesTests
     }
 
     [Fact]
-    public async Task RobotDeviceService_PersistsAndSendsSettingsToRemoteEndpoint()
+    public void TodoService_SchedulesTasksAndFiresDueRemindersOnce()
     {
-        var tempPath = Path.Combine(Path.GetTempPath(), $"beroland-robot-test-{Guid.NewGuid():N}.json");
-        string? sentUrl = null;
-        string? sentPayload = null;
-
+        var tempPath = Path.Combine(Path.GetTempPath(), $"beroland-todo-sched-{Guid.NewGuid():N}.json");
         try
         {
-            var svc = new RobotDeviceService(tempPath, (url, payload, _) =>
-            {
-                sentUrl = url;
-                sentPayload = payload;
-                return Task.FromResult(true);
-            });
+            Assert.True(TodoService.TryParseReminderTime("20:30", out var parsedTime));
+            Assert.Equal(new TimeOnly(20, 30), parsedTime);
+            Assert.True(TodoService.TryParseReminderTime("08.15", out var dotTime));
+            Assert.Equal(new TimeOnly(8, 15), dotTime);
+            Assert.False(TodoService.TryParseReminderTime("99:99", out _));
 
-            var status = await svc.UpdateSettingsAsync(s => s with
+            var svc = new TodoService(tempPath);
+            var targetDate = new DateOnly(2026, 12, 8);
+            var item = svc.Add("Meeting klien", targetDate, new TimeOnly(9, 30));
+
+            Assert.NotNull(item);
+            Assert.True(svc.HasTasksOnDate(targetDate));
+            Assert.Empty(svc.PopDueReminders(new DateTime(2026, 12, 8, 9, 29, 0)));
+
+            var due = svc.PopDueReminders(new DateTime(2026, 12, 8, 9, 30, 0));
+            Assert.Single(due);
+            Assert.Equal("Meeting klien", due[0].Title);
+
+            // Second check does not fire again
+            Assert.Empty(svc.PopDueReminders(new DateTime(2026, 12, 8, 9, 31, 0)));
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
+    public void RobotDeviceService_PersistsEyeColorAndSettings()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"beroland-robot-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            var svc = new RobotDeviceService(tempPath);
+            svc.UpdateSettings(s => s with
             {
                 MoodIndex = 2,
                 EyeColorHex = "#34D399",
                 BlinkIntervalMs = 2200,
-                DeviceEndpoint = "http://192.168.4.1/api/robot",
-            }, pendingTasks: 3);
-
-            Assert.True(status.IsRemoteConfigured);
-            Assert.True(status.IsSuccess);
-            Assert.Equal("http://192.168.4.1/api/robot", sentUrl);
-            Assert.Contains("#34D399", sentPayload);
-            Assert.Contains("\"pendingTasks\":3", sentPayload);
+            });
 
             var reloaded = new RobotDeviceService(tempPath);
             Assert.Equal(2, reloaded.Settings.MoodIndex);
             Assert.Equal("#34D399", reloaded.Settings.EyeColorHex);
             Assert.Equal(2200, reloaded.Settings.BlinkIntervalMs);
-            Assert.Equal("http://192.168.4.1/api/robot", reloaded.Settings.DeviceEndpoint);
         }
         finally
         {

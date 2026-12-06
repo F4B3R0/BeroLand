@@ -46,8 +46,12 @@ public partial class IslandWindow : Window
     private DateTime _lastExpandedUtc = DateTime.MinValue;
     private string _activeMode = "today";
     private DateOnly _calendarMonth = new(DateTime.Now.Year, DateTime.Now.Month, 1);
+    private DateOnly _selectedDate = DateOnly.FromDateTime(DateTime.Now);
     private DateOnly _lastRenderedDay = DateOnly.FromDateTime(DateTime.Now);
+    private TodoItem? _activeReminder;
     private MediaSnapshot _lastMedia = new(false, "Belum ada musik diputar", "", false, "");
+
+    public event Action<string, string>? ReminderTriggered;
 
     public IslandWindow()
     {
@@ -68,22 +72,16 @@ public partial class IslandWindow : Window
 
         _todoService.Changed += () => Dispatcher.Invoke(() =>
         {
+            RenderTodayCalendar();
             RenderTodoList();
             UpdateCompactSummary();
-            if (_robotDevice.Settings.AutoReact)
-            {
-                _ = _robotDevice.SyncToDeviceAsync(_todoService.PendingCount);
-            }
         });
 
         _robotDevice.SettingsChanged += settings => Dispatcher.Invoke(() => ApplyRobotVisuals(settings));
-        _robotDevice.SyncStatusChanged += status => Dispatcher.Invoke(() => ApplyRobotSyncStatus(status));
 
         RenderTodayCalendar();
         RenderTodoList();
         ApplyRobotVisuals(_robotDevice.Settings);
-        ApplyRobotSyncStatus(_robotDevice.LastSyncStatus);
-        RobotEndpointBox.Text = _robotDevice.Settings.DeviceEndpoint;
         RenderPrayerView();
         RenderClipboardList();
         RenderShelfList();
@@ -226,10 +224,53 @@ public partial class IslandWindow : Window
         if (today != _lastRenderedDay)
         {
             _lastRenderedDay = today;
+            if (_selectedDate < today) _selectedDate = today;
             RenderTodayCalendar();
+            RenderTodoList();
+        }
+
+        var dueReminders = _todoService.PopDueReminders(DateTime.Now);
+        if (dueReminders.Count > 0)
+        {
+            ShowTodoReminder(dueReminders[0]);
         }
 
         RenderPrayerView();
+        UpdateCompactSummary();
+    }
+
+    private void ShowTodoReminder(TodoItem item)
+    {
+        _activeReminder = item;
+        var timeLabel = item.ReminderTime.HasValue ? $" ({item.ReminderTime.Value:HH\\:mm})" : "";
+        TodoReminderText.Text = $"⏰ {item.Title}{timeLabel}";
+        TodoReminderBanner.Visibility = Visibility.Visible;
+
+        System.Media.SystemSounds.Exclamation.Play();
+        ReminderTriggered?.Invoke("Pengingat Tugas · BeroLand", $"{item.Title}{timeLabel}");
+
+        SetExpanded(true);
+        SwitchMode("today");
+        UpdateCompactSummary();
+    }
+
+    private void TodoReminderDone_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_activeReminder is not null)
+        {
+            _todoService.Toggle(_activeReminder.Id);
+            _activeReminder = null;
+        }
+        TodoReminderBanner.Visibility = Visibility.Collapsed;
+        UpdateCompactSummary();
+    }
+
+    private void TodoReminderDismiss_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        _activeReminder = null;
+        TodoReminderBanner.Visibility = Visibility.Collapsed;
         UpdateCompactSummary();
     }
 
@@ -261,6 +302,13 @@ public partial class IslandWindow : Window
 
     private void UpdateCompactSummary()
     {
+        if (_activeReminder is not null)
+        {
+            CompactStatusText.Text = $"⏰ {_activeReminder.Title}";
+            CompactBadgeText.Text = "Pengingat";
+            return;
+        }
+
         if (_pomodoro.IsRunning)
         {
             CompactStatusText.Text = $"Fokus · {_pomodoro.FormattedTime}";
@@ -312,7 +360,20 @@ public partial class IslandWindow : Window
     {
         var today = DateOnly.FromDateTime(DateTime.Now);
         TodayHeaderDateText.Text = CalendarHolidayService.FormatHeaderDate(today);
-        TodaySummaryText.Text = _calendarService.GetTodaySummary(today);
+        TodaySectionTitle.Text = _selectedDate == today
+            ? "Hari ini"
+            : CalendarHolidayService.FormatHeaderDate(_selectedDate);
+        TodaySummaryText.Text = _selectedDate == today
+            ? _calendarService.GetTodaySummary(today)
+            : (_calendarService.GetHoliday(_selectedDate) is { } selectedHoliday
+                ? $"Hari libur: {selectedHoliday.Name}."
+                : "Klik tanggal lain untuk menjadwalkan tugas.");
+
+        var shortMonths = new[] { "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des" };
+        TodoSelectedDateBadge.Text = _selectedDate == today
+            ? " · Hari ini"
+            : $" · {_selectedDate.Day} {shortMonths[_selectedDate.Month - 1]}";
+
         CalendarMonthText.Text = CalendarHolidayService.FormatMonthTitle(_calendarMonth.Year, _calendarMonth.Month);
 
         CalendarDaysGrid.Children.Clear();
@@ -324,17 +385,47 @@ public partial class IslandWindow : Window
         var holidayMutedBrush = new SolidColorBrush(Color.FromArgb(140, 251, 113, 133));
         var todayBorderBrush = (Brush)FindResource("AccentSkyBrush");
         var todayFillBrush = new SolidColorBrush(Color.FromArgb(42, 56, 189, 248));
+        var selectedBorderBrush = (Brush)FindResource("AccentAmberBrush");
+        var selectedFillBrush = new SolidColorBrush(Color.FromArgb(36, 251, 191, 36));
+        var taskDotBrush = (Brush)FindResource("AccentEmeraldBrush");
 
         foreach (var cell in cells)
         {
+            var isSelected = cell.Date == _selectedDate;
+            var hasTasks = _todoService.HasTasksOnDate(cell.Date);
+
             var container = new Border
             {
                 CornerRadius = new CornerRadius(8),
                 Margin = new Thickness(1),
-                Background = cell.IsToday ? todayFillBrush : Brushes.Transparent,
-                BorderBrush = cell.IsToday ? todayBorderBrush : Brushes.Transparent,
-                BorderThickness = new Thickness(cell.IsToday ? 1 : 0),
-                ToolTip = cell.Holiday is not null ? $"{cell.Date:dd MMM yyyy} · {cell.Holiday.Name}" : null,
+                Cursor = System.Windows.Input.Cursors.Hand,
+                Background = isSelected && !cell.IsToday
+                    ? selectedFillBrush
+                    : cell.IsToday
+                        ? todayFillBrush
+                        : Brushes.Transparent,
+                BorderBrush = isSelected && !cell.IsToday
+                    ? selectedBorderBrush
+                    : cell.IsToday
+                        ? todayBorderBrush
+                        : Brushes.Transparent,
+                BorderThickness = new Thickness(cell.IsToday || isSelected ? 1 : 0),
+                ToolTip = cell.Holiday is not null
+                    ? $"{cell.Date:dd MMM yyyy} · {cell.Holiday.Name}"
+                    : $"Jadwalkan tugas pada {cell.Date:dd MMM yyyy}",
+            };
+
+            var targetDate = cell.Date;
+            container.MouseLeftButtonUp += (_, e) =>
+            {
+                e.Handled = true;
+                _selectedDate = targetDate;
+                if (targetDate.Month != _calendarMonth.Month || targetDate.Year != _calendarMonth.Year)
+                {
+                    _calendarMonth = new DateOnly(targetDate.Year, targetDate.Month, 1);
+                }
+                RenderTodayCalendar();
+                RenderTodoList();
             };
 
             var stack = new StackPanel
@@ -358,21 +449,40 @@ public partial class IslandWindow : Window
                 Text = cell.Date.Day.ToString(),
                 Foreground = fg,
                 FontSize = 11,
-                FontWeight = cell.IsToday || cell.Holiday is not null ? FontWeights.Bold : FontWeights.Medium,
+                FontWeight = cell.IsToday || isSelected || cell.Holiday is not null ? FontWeights.Bold : FontWeights.Medium,
                 HorizontalAlignment = HorizontalAlignment.Center,
             });
 
-            if (cell.Holiday is not null)
+            if (cell.Holiday is not null || hasTasks)
             {
-                stack.Children.Add(new Border
+                var dots = new StackPanel
                 {
-                    Width = 3,
-                    Height = 3,
-                    CornerRadius = new CornerRadius(1.5),
-                    Background = fg,
+                    Orientation = Orientation.Horizontal,
                     HorizontalAlignment = HorizontalAlignment.Center,
                     Margin = new Thickness(0, 1, 0, 0),
-                });
+                };
+                if (cell.Holiday is not null)
+                {
+                    dots.Children.Add(new Border
+                    {
+                        Width = 3,
+                        Height = 3,
+                        CornerRadius = new CornerRadius(1.5),
+                        Background = fg,
+                        Margin = new Thickness(0, 0, hasTasks ? 2 : 0, 0),
+                    });
+                }
+                if (hasTasks)
+                {
+                    dots.Children.Add(new Border
+                    {
+                        Width = 3,
+                        Height = 3,
+                        CornerRadius = new CornerRadius(1.5),
+                        Background = taskDotBrush,
+                    });
+                }
+                stack.Children.Add(dots);
             }
 
             container.Child = stack;
@@ -387,11 +497,27 @@ public partial class IslandWindow : Window
         Keyboard.Focus(TodoInputBox);
     }
 
+    private void TodoTimeContainer_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        Activate();
+        TodoTimeBox.Focus();
+        Keyboard.Focus(TodoTimeBox);
+    }
+
     private void TodoInputBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         TodoPlaceholderText.Visibility = string.IsNullOrEmpty(TodoInputBox.Text)
             ? Visibility.Visible
             : Visibility.Collapsed;
+    }
+
+    private void TodoTimeBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        TodoTimePlaceholder.Visibility = string.IsNullOrEmpty(TodoTimeBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        TodoInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(34, 255, 255, 255));
     }
 
     private void TodoInputBox_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -418,16 +544,30 @@ public partial class IslandWindow : Window
 
     private void AddTodoFromInput()
     {
-        if (_todoService.Add(TodoInputBox.Text) is not null)
+        if (!TodoService.TryParseReminderTime(TodoTimeBox.Text, out var reminderTime))
+        {
+            TodoInputBorder.BorderBrush = (Brush)FindResource("AccentRoseBrush");
+            return;
+        }
+
+        if (_todoService.Add(TodoInputBox.Text, _selectedDate, reminderTime) is not null)
         {
             TodoInputBox.Clear();
+            TodoTimeBox.Clear();
+            TodoInputBorder.BorderBrush = new SolidColorBrush(Color.FromArgb(34, 255, 255, 255));
         }
     }
 
     private void RenderTodoList()
     {
         TodoListPanel.Children.Clear();
-        var items = _todoService.Items;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var items = _todoService.Items
+            .Where(i => _selectedDate == today
+                ? (i.DueDate is null || i.DueDate == today)
+                : i.DueDate == _selectedDate)
+            .ToList();
+
         var hasItems = items.Count > 0;
         var hasCompleted = items.Any(i => i.IsDone);
 
@@ -440,6 +580,7 @@ public partial class IslandWindow : Window
         var primaryBrush = (Brush)FindResource("TextPrimaryBrush");
         var secondaryBrush = (Brush)FindResource("TextSecondaryBrush");
         var emeraldBrush = (Brush)FindResource("AccentEmeraldBrush");
+        var amberBrush = (Brush)FindResource("AccentAmberBrush");
 
         foreach (var item in items)
         {
@@ -454,6 +595,7 @@ public partial class IslandWindow : Window
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var checkBtn = new Button
@@ -492,6 +634,21 @@ public partial class IslandWindow : Window
             Grid.SetColumn(titleText, 1);
             grid.Children.Add(titleText);
 
+            if (item.ReminderTime.HasValue)
+            {
+                var timeBadge = new TextBlock
+                {
+                    Text = $"⏰ {item.ReminderTime.Value:HH\\:mm}",
+                    Foreground = item.IsDone ? secondaryBrush : amberBrush,
+                    FontSize = 9.5,
+                    FontWeight = FontWeights.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(4, 0, 2, 0),
+                };
+                Grid.SetColumn(timeBadge, 2);
+                grid.Children.Add(timeBadge);
+            }
+
             var deleteBtn = new Button
             {
                 Content = "×",
@@ -506,7 +663,7 @@ public partial class IslandWindow : Window
                 e.Handled = true;
                 _todoService.Remove(item.Id);
             };
-            Grid.SetColumn(deleteBtn, 2);
+            Grid.SetColumn(deleteBtn, 3);
             grid.Children.Add(deleteBtn);
 
             row.Child = grid;
@@ -514,7 +671,7 @@ public partial class IslandWindow : Window
         }
     }
 
-    // --- Robot Mode & Real-time Device Sync ---
+    // --- Robot Mode ---
 
     private void BlinkTimer_Tick(object? sender, EventArgs e)
     {
@@ -525,6 +682,13 @@ public partial class IslandWindow : Window
         CompactEyeLeft.BeginAnimation(HeightProperty, blinkAnim);
         CompactEyeRight.BeginAnimation(HeightProperty, blinkAnim);
 
+        if (_isExpanded && _activeMode == "today" && TodoEmptyState.Visibility == Visibility.Visible)
+        {
+            var todoBlink = new DoubleAnimation(15, 3, TimeSpan.FromMilliseconds(90)) { AutoReverse = true };
+            TodoEmptyEyeLeft.BeginAnimation(HeightProperty, todoBlink);
+            TodoEmptyEyeRight.BeginAnimation(HeightProperty, todoBlink);
+        }
+
         if (_isExpanded && _activeMode == "robot")
         {
             var moodHeight = _robotDevice.CurrentMood.EyeHeight;
@@ -534,28 +698,28 @@ public partial class IslandWindow : Window
         }
     }
 
-    private async void RobotFace_Click(object sender, MouseButtonEventArgs e)
+    private void RobotFace_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        await _robotDevice.CycleMoodAsync(_todoService.PendingCount);
+        _robotDevice.CycleMood();
     }
 
-    private async void RobotFaceButton_Click(object sender, RoutedEventArgs e)
+    private void RobotFaceButton_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
-        await _robotDevice.CycleMoodAsync(_todoService.PendingCount);
+        _robotDevice.CycleMood();
     }
 
-    private async void RobotColor_Click(object sender, RoutedEventArgs e)
+    private void RobotColor_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         if (sender is Button btn && btn.Tag is string hex)
         {
-            await _robotDevice.UpdateSettingsAsync(s => s with { EyeColorHex = hex }, _todoService.PendingCount);
+            _robotDevice.UpdateSettings(s => s with { EyeColorHex = hex });
         }
     }
 
-    private async void RobotBlinkSpeed_Click(object sender, RoutedEventArgs e)
+    private void RobotBlinkSpeed_Click(object sender, RoutedEventArgs e)
     {
         e.Handled = true;
         var current = _robotDevice.Settings.BlinkIntervalMs;
@@ -565,48 +729,7 @@ public partial class IslandWindow : Window
             <= 5000 => 6500,
             _ => 2200,
         };
-        await _robotDevice.UpdateSettingsAsync(s => s with { BlinkIntervalMs = nextMs }, _todoService.PendingCount);
-    }
-
-    private async void RobotAutoReact_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        await _robotDevice.UpdateSettingsAsync(s => s with { AutoReact = !s.AutoReact }, _todoService.PendingCount);
-    }
-
-    private void RobotEndpointContainer_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        Activate();
-        RobotEndpointBox.Focus();
-        Keyboard.Focus(RobotEndpointBox);
-    }
-
-    private void RobotEndpointBox_TextChanged(object sender, TextChangedEventArgs e)
-    {
-        RobotEndpointPlaceholder.Visibility = string.IsNullOrEmpty(RobotEndpointBox.Text)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-    }
-
-    private async void RobotEndpointBox_PreviewKeyDown(object sender, KeyEventArgs e)
-    {
-        if (e.Key == Key.Enter)
-        {
-            e.Handled = true;
-            await SaveAndSyncRobotEndpointAsync();
-        }
-    }
-
-    private async void RobotSyncNow_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        await SaveAndSyncRobotEndpointAsync();
-    }
-
-    private Task SaveAndSyncRobotEndpointAsync()
-    {
-        var endpoint = RobotEndpointBox.Text?.Trim() ?? "";
-        return _robotDevice.UpdateSettingsAsync(s => s with { DeviceEndpoint = endpoint }, _todoService.PendingCount);
+        _robotDevice.UpdateSettings(s => s with { BlinkIntervalMs = nextMs });
     }
 
     private void ApplyRobotVisuals(RobotSettings settings)
@@ -614,16 +737,17 @@ public partial class IslandWindow : Window
         var mood = _robotDevice.CurrentMood;
         RobotMoodText.Text = mood.Label;
 
-        Brush eyeBrush;
+        Color eyeColor;
         try
         {
-            var parsed = (Color)System.Windows.Media.ColorConverter.ConvertFromString(settings.EyeColorHex);
-            eyeBrush = new SolidColorBrush(parsed);
+            eyeColor = (Color)System.Windows.Media.ColorConverter.ConvertFromString(settings.EyeColorHex);
         }
         catch
         {
-            eyeBrush = (Brush)FindResource("AccentSkyBrush");
+            eyeColor = Color.FromRgb(56, 189, 248);
         }
+
+        var eyeBrush = new SolidColorBrush(eyeColor);
 
         RobotEyeLeft.Background = eyeBrush;
         RobotEyeRight.Background = eyeBrush;
@@ -633,6 +757,12 @@ public partial class IslandWindow : Window
         CompactEyeLeft.Background = eyeBrush;
         CompactEyeRight.Background = eyeBrush;
 
+        // Sinkronkan warna & glow mata robot pada empty state Tugas
+        TodoEmptyEyeLeft.Background = eyeBrush;
+        TodoEmptyEyeRight.Background = eyeBrush;
+        TodoEmptyEyeLeftGlow.Color = eyeColor;
+        TodoEmptyEyeRightGlow.Color = eyeColor;
+
         _blinkTimer.Interval = TimeSpan.FromMilliseconds(settings.BlinkIntervalMs);
 
         RobotBlinkSpeedBtn.Content = settings.BlinkIntervalMs switch
@@ -641,15 +771,6 @@ public partial class IslandWindow : Window
             <= 5000 => "Kedip: Normal",
             _ => "Kedip: Lambat",
         };
-        RobotAutoReactBtn.Content = settings.AutoReact ? "Auto-React: ON" : "Auto-React: OFF";
-    }
-
-    private void ApplyRobotSyncStatus(RobotSyncStatus status)
-    {
-        RobotSyncStatusText.Text = $"● {status.Message}";
-        RobotSyncStatusText.Foreground = status.IsSuccess
-            ? (Brush)FindResource("AccentEmeraldBrush")
-            : (Brush)FindResource("AccentAmberBrush");
     }
 
     // --- Music (SMTC) ---

@@ -3,7 +3,14 @@ using System.Text.Json;
 
 namespace BeroLand.Desktop.Services;
 
-public sealed record TodoItem(string Id, string Title, bool IsDone, DateTime CreatedAt);
+public sealed record TodoItem(
+    string Id,
+    string Title,
+    bool IsDone,
+    DateTime CreatedAt,
+    DateOnly? DueDate = null,
+    TimeOnly? ReminderTime = null,
+    bool IsReminded = false);
 
 public sealed class TodoService
 {
@@ -24,16 +31,21 @@ public sealed class TodoService
         Load();
     }
 
-    public TodoItem? Add(string title)
+    public TodoItem? Add(string title, DateOnly? dueDate = null, TimeOnly? reminderTime = null)
     {
         var cleaned = title?.Trim();
         if (string.IsNullOrEmpty(cleaned)) return null;
+
+        var effectiveDate = dueDate ?? (reminderTime.HasValue ? DateOnly.FromDateTime(DateTime.Now) : null);
 
         var item = new TodoItem(
             Guid.NewGuid().ToString("N")[..8],
             cleaned,
             false,
-            DateTime.Now);
+            DateTime.Now,
+            effectiveDate,
+            reminderTime,
+            false);
 
         _items.Insert(0, item);
         Save();
@@ -73,6 +85,56 @@ public sealed class TodoService
             Changed?.Invoke();
         }
         return removed;
+    }
+
+    public bool HasTasksOnDate(DateOnly date)
+    {
+        return _items.Any(i => !i.IsDone && i.DueDate == date);
+    }
+
+    public IReadOnlyList<TodoItem> PopDueReminders(DateTime now)
+    {
+        var due = new List<TodoItem>();
+        bool anyChanged = false;
+
+        for (int i = 0; i < _items.Count; i++)
+        {
+            var item = _items[i];
+            if (item.IsDone || item.IsReminded || !item.ReminderTime.HasValue) continue;
+
+            var dueDate = item.DueDate ?? DateOnly.FromDateTime(item.CreatedAt);
+            var scheduledAt = dueDate.ToDateTime(item.ReminderTime.Value);
+            if (scheduledAt <= now)
+            {
+                var updated = item with { IsReminded = true };
+                _items[i] = updated;
+                due.Add(updated);
+                anyChanged = true;
+            }
+        }
+
+        if (anyChanged)
+        {
+            Save();
+            Changed?.Invoke();
+        }
+
+        return due;
+    }
+
+    public static bool TryParseReminderTime(string? input, out TimeOnly? parsed)
+    {
+        parsed = null;
+        if (string.IsNullOrWhiteSpace(input)) return true;
+
+        var cleaned = input.Trim().Replace('.', ':');
+        if (TimeOnly.TryParseExact(cleaned, new[] { "HH:mm", "H:mm" }, out var time))
+        {
+            parsed = time;
+            return true;
+        }
+
+        return false;
     }
 
     private void Load()
