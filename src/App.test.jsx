@@ -30,7 +30,7 @@ describe('BeroLand Landing Page', () => {
   it('activates the matching demo mode when clicking Coba di Demo on a feature card', () => {
     render(<App />);
     const tryButtons = screen.getAllByRole('button', { name: /Coba di Demo/i });
-    expect(tryButtons.length).toBe(13);
+    expect(tryButtons.length).toBe(14);
     fireEvent.click(tryButtons[5]); // Timer & Pomodoro
     expect(screen.getByText('25:00')).toBeInTheDocument();
   });

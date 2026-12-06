@@ -1,6 +1,7 @@
 import {
   BellRing,
   Bot,
+  CalendarCheck2,
   Camera,
   ChevronDown,
   ChevronUp,
@@ -12,6 +13,7 @@ import {
   Music,
   Timer,
 } from 'lucide-react';
+import TodayTodoMode from './modes/TodayTodoMode';
 import RobotMode from './modes/RobotMode';
 import MusicMode from './modes/MusicMode';
 import MeetingMode from './modes/MeetingMode';
@@ -24,6 +26,12 @@ import CaptureMode from './modes/CaptureMode';
 import AgendaNotifMode from './modes/AgendaNotifMode';
 
 const MODE_META = {
+  today: {
+    icon: CalendarCheck2,
+    label: 'Hari ini & Tugas',
+    compactText: 'Hari ini · Daftar Tugas',
+    accent: '#34D399',
+  },
   robot: {
     icon: Bot,
     label: 'Robot Kecil',
@@ -97,6 +105,8 @@ export default function DynamicIsland({
 
   const renderModeContent = () => {
     switch (activeMode) {
+      case 'today':
+        return <TodayTodoMode key="today" />;
       case 'music':
         return <MusicMode key="music" />;
       case 'meeting':
@@ -126,7 +136,9 @@ export default function DynamicIsland({
       data-testid="island-capsule"
       className={`island-capsule island-spring mx-auto w-full border border-white/15 bg-black text-left ${
         isExpanded
-          ? 'max-w-[368px] rounded-[26px] p-3.5 sm:p-4'
+          ? activeMode === 'today'
+            ? 'max-w-[468px] rounded-[26px] p-3.5 sm:p-4'
+            : 'max-w-[368px] rounded-[26px] p-3.5 sm:p-4'
           : 'max-w-[260px] rounded-full px-3.5 py-2'
       }`}
     >

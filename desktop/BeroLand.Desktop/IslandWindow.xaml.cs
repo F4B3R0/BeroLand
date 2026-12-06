@@ -15,6 +15,8 @@ using DataFormats = System.Windows.DataFormats;
 using DragDropEffects = System.Windows.DragDropEffects;
 using DragEventArgs = System.Windows.DragEventArgs;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using Key = System.Windows.Input.Key;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using Orientation = System.Windows.Controls.Orientation;
 
 namespace BeroLand.Desktop;
@@ -23,9 +25,11 @@ public partial class IslandWindow : Window
 {
     private const double CompactWidth = 248;
     private const double CompactHeight = 42;
-    private const double ExpandedWidth = 448;
-    private const double ExpandedHeight = 258;
+    private const double ExpandedWidth = 500;
+    private const double ExpandedHeight = 306;
 
+    private readonly TodoService _todoService = new();
+    private readonly CalendarHolidayService _calendarService = new();
     private readonly PrayerScheduleService _prayerService = new();
     private readonly PomodoroEngine _pomodoro = new();
     private readonly EyeRestEngine _eyeRest = new();
@@ -38,7 +42,9 @@ public partial class IslandWindow : Window
     private readonly DispatcherTimer _blinkTimer;
 
     private bool _isExpanded;
-    private string _activeMode = "robot";
+    private string _activeMode = "today";
+    private DateOnly _calendarMonth = new(DateTime.Now.Year, DateTime.Now.Month, 1);
+    private DateOnly _lastRenderedDay = DateOnly.FromDateTime(DateTime.Now);
     private int _robotMoodIndex;
     private MediaSnapshot _lastMedia = new(false, "Belum ada musik diputar", "", false, "");
 
@@ -67,6 +73,8 @@ public partial class IslandWindow : Window
         _blinkTimer.Tick += BlinkTimer_Tick;
         _blinkTimer.Start();
 
+        RenderTodayCalendar();
+        RenderTodoList();
         RenderPrayerView();
         RenderClipboardList();
         RenderShelfList();
@@ -134,6 +142,7 @@ public partial class IslandWindow : Window
     private void SwitchMode(string mode)
     {
         _activeMode = mode;
+        PanelToday.Visibility = mode == "today" ? Visibility.Visible : Visibility.Collapsed;
         PanelRobot.Visibility = mode == "robot" ? Visibility.Visible : Visibility.Collapsed;
         PanelMusic.Visibility = mode == "music" ? Visibility.Visible : Visibility.Collapsed;
         PanelPomodoro.Visibility = mode == "pomodoro" ? Visibility.Visible : Visibility.Collapsed;
@@ -185,6 +194,13 @@ public partial class IslandWindow : Window
             {
                 System.Media.SystemSounds.Asterisk.Play();
             }
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        if (today != _lastRenderedDay)
+        {
+            _lastRenderedDay = today;
+            RenderTodayCalendar();
         }
 
         RenderPrayerView();
@@ -240,9 +256,232 @@ public partial class IslandWindow : Window
             return;
         }
 
+        if (_todoService.PendingCount > 0)
+        {
+            CompactStatusText.Text = $"BeroLand · {_todoService.PendingCount} tugas tersisa";
+            CompactBadgeText.Text = "Tugas";
+            return;
+        }
+
         var next = _prayerService.GetNextPrayer(DateTime.Now);
         CompactStatusText.Text = $"BeroLand · {next.NextPrayer.Name} {next.NextPrayer.Time:HH\\:mm}";
         CompactBadgeText.Text = "Buka";
+    }
+
+    // --- Hari ini (Calendar + Tugas / To-Do) ---
+
+    private void CalendarPrevMonth_Click(object sender, RoutedEventArgs e)
+    {
+        _calendarMonth = _calendarMonth.AddMonths(-1);
+        RenderTodayCalendar();
+    }
+
+    private void CalendarNextMonth_Click(object sender, RoutedEventArgs e)
+    {
+        _calendarMonth = _calendarMonth.AddMonths(1);
+        RenderTodayCalendar();
+    }
+
+    private void RenderTodayCalendar()
+    {
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        TodayHeaderDateText.Text = CalendarHolidayService.FormatHeaderDate(today);
+        TodaySummaryText.Text = _calendarService.GetTodaySummary(today);
+        CalendarMonthText.Text = CalendarHolidayService.FormatMonthTitle(_calendarMonth.Year, _calendarMonth.Month);
+
+        CalendarDaysGrid.Children.Clear();
+        var cells = _calendarService.BuildMonthGrid(_calendarMonth.Year, _calendarMonth.Month, today);
+
+        var textPrimary = (Brush)FindResource("TextPrimaryBrush");
+        var mutedBrush = new SolidColorBrush(Color.FromArgb(95, 148, 163, 184));
+        var holidayBrush = (Brush)FindResource("AccentRoseBrush");
+        var holidayMutedBrush = new SolidColorBrush(Color.FromArgb(140, 251, 113, 133));
+        var todayBorderBrush = (Brush)FindResource("AccentSkyBrush");
+        var todayFillBrush = new SolidColorBrush(Color.FromArgb(42, 56, 189, 248));
+
+        foreach (var cell in cells)
+        {
+            var container = new Border
+            {
+                CornerRadius = new CornerRadius(8),
+                Margin = new Thickness(1),
+                Background = cell.IsToday ? todayFillBrush : Brushes.Transparent,
+                BorderBrush = cell.IsToday ? todayBorderBrush : Brushes.Transparent,
+                BorderThickness = new Thickness(cell.IsToday ? 1 : 0),
+                ToolTip = cell.Holiday is not null ? $"{cell.Date:dd MMM yyyy} · {cell.Holiday.Name}" : null,
+            };
+
+            var stack = new StackPanel
+            {
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+
+            Brush fg;
+            if (cell.Holiday is not null)
+            {
+                fg = cell.IsCurrentMonth ? holidayBrush : holidayMutedBrush;
+            }
+            else
+            {
+                fg = cell.IsCurrentMonth ? textPrimary : mutedBrush;
+            }
+
+            stack.Children.Add(new TextBlock
+            {
+                Text = cell.Date.Day.ToString(),
+                Foreground = fg,
+                FontSize = 11,
+                FontWeight = cell.IsToday || cell.Holiday is not null ? FontWeights.Bold : FontWeights.Medium,
+                HorizontalAlignment = HorizontalAlignment.Center,
+            });
+
+            if (cell.Holiday is not null)
+            {
+                stack.Children.Add(new Border
+                {
+                    Width = 3,
+                    Height = 3,
+                    CornerRadius = new CornerRadius(1.5),
+                    Background = fg,
+                    HorizontalAlignment = HorizontalAlignment.Center,
+                    Margin = new Thickness(0, 1, 0, 0),
+                });
+            }
+
+            container.Child = stack;
+            CalendarDaysGrid.Children.Add(container);
+        }
+    }
+
+    private void TodoInputBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        TodoPlaceholderText.Visibility = string.IsNullOrEmpty(TodoInputBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private void TodoInputBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            AddTodoFromInput();
+            e.Handled = true;
+        }
+    }
+
+    private void TodoAddButton_Click(object sender, RoutedEventArgs e)
+    {
+        AddTodoFromInput();
+    }
+
+    private void TodoClearDone_Click(object sender, RoutedEventArgs e)
+    {
+        _todoService.ClearCompleted();
+        RenderTodoList();
+        UpdateCompactSummary();
+    }
+
+    private void AddTodoFromInput()
+    {
+        if (_todoService.Add(TodoInputBox.Text) is not null)
+        {
+            TodoInputBox.Clear();
+            RenderTodoList();
+            UpdateCompactSummary();
+        }
+    }
+
+    private void RenderTodoList()
+    {
+        TodoListPanel.Children.Clear();
+        var items = _todoService.Items;
+        var hasItems = items.Count > 0;
+        var hasCompleted = items.Any(i => i.IsDone);
+
+        TodoEmptyState.Visibility = hasItems ? Visibility.Collapsed : Visibility.Visible;
+        TodoListScroll.Visibility = hasItems ? Visibility.Visible : Visibility.Collapsed;
+        TodoClearDoneBtn.Visibility = hasCompleted ? Visibility.Visible : Visibility.Collapsed;
+
+        if (!hasItems) return;
+
+        var primaryBrush = (Brush)FindResource("TextPrimaryBrush");
+        var secondaryBrush = (Brush)FindResource("TextSecondaryBrush");
+        var emeraldBrush = (Brush)FindResource("AccentEmeraldBrush");
+
+        foreach (var item in items)
+        {
+            var row = new Border
+            {
+                Background = new SolidColorBrush(Color.FromArgb(16, 255, 255, 255)),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(7, 5, 6, 5),
+                Margin = new Thickness(0, 0, 0, 4),
+            };
+
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var checkBtn = new Button
+            {
+                Content = item.IsDone ? "✓" : "",
+                Width = 17,
+                Height = 17,
+                FontSize = 10,
+                FontWeight = FontWeights.Bold,
+                Padding = new Thickness(0),
+                Margin = new Thickness(0, 0, 7, 0),
+                Background = item.IsDone ? new SolidColorBrush(Color.FromArgb(48, 52, 211, 153)) : Brushes.Transparent,
+                BorderBrush = item.IsDone ? emeraldBrush : new SolidColorBrush(Color.FromArgb(120, 148, 163, 184)),
+                BorderThickness = new Thickness(1),
+                Foreground = emeraldBrush,
+                Style = (Style)FindResource("TabChipButtonStyle"),
+            };
+            checkBtn.Click += (_, _) =>
+            {
+                _todoService.Toggle(item.Id);
+                RenderTodoList();
+                UpdateCompactSummary();
+            };
+            Grid.SetColumn(checkBtn, 0);
+            grid.Children.Add(checkBtn);
+
+            var titleText = new TextBlock
+            {
+                Text = item.Title,
+                Foreground = item.IsDone ? secondaryBrush : primaryBrush,
+                FontSize = 11,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextDecorations = item.IsDone ? TextDecorations.Strikethrough : null,
+                ToolTip = item.Title,
+            };
+            Grid.SetColumn(titleText, 1);
+            grid.Children.Add(titleText);
+
+            var deleteBtn = new Button
+            {
+                Content = "×",
+                Style = (Style)FindResource("TabChipButtonStyle"),
+                Padding = new Thickness(5, 0, 5, 0),
+                FontSize = 11,
+                Margin = new Thickness(4, 0, 0, 0),
+                ToolTip = "Hapus tugas",
+            };
+            deleteBtn.Click += (_, _) =>
+            {
+                _todoService.Remove(item.Id);
+                RenderTodoList();
+                UpdateCompactSummary();
+            };
+            Grid.SetColumn(deleteBtn, 2);
+            grid.Children.Add(deleteBtn);
+
+            row.Child = grid;
+            TodoListPanel.Children.Add(row);
+        }
     }
 
     // --- Robot Mode ---

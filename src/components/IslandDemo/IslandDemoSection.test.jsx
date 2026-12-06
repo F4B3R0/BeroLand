@@ -105,4 +105,24 @@ describe('IslandDemoSection', () => {
     expect(screen.getByTestId('island-capsule')).toBeInTheDocument();
     unmount();
   });
+
+  it('supports adding, toggling, and removing tasks in Hari ini & Tugas mode', () => {
+    window.localStorage?.clear?.();
+    render(<DemoHarness initialMode="today" />);
+
+    expect(screen.getByText('Belum ada tugas')).toBeInTheDocument();
+
+    const input = screen.getByPlaceholderText('Tambah tugas...');
+    fireEvent.change(input, { target: { value: 'Beli kopi pagi' } });
+    fireEvent.submit(input.closest('form'));
+
+    expect(screen.queryByText('Belum ada tugas')).not.toBeInTheDocument();
+    expect(screen.getByText('Beli kopi pagi')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Tandai selesai: Beli kopi pagi/i }));
+    expect(screen.getByRole('button', { name: /Hapus selesai/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Hapus tugas: Beli kopi pagi/i }));
+    expect(screen.getByText('Belum ada tugas')).toBeInTheDocument();
+  });
 });

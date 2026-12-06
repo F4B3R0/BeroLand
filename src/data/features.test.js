@@ -3,8 +3,8 @@ import { FEATURES, DEMO_MODES } from './features';
 import { SITE_CONFIG } from '../config/siteConfig';
 
 describe('BeroLand catalog and config', () => {
-  it('defines all 13 required features mapped to valid demo modes', () => {
-    expect(FEATURES).toHaveLength(13);
+  it('defines all 14 required features mapped to valid demo modes', () => {
+    expect(FEATURES).toHaveLength(14);
     const modeIds = new Set(DEMO_MODES.map((m) => m.id));
     for (const feature of FEATURES) {
       expect(feature.title.length).toBeGreaterThan(2);

@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   BellRing,
   Bot,
+  CalendarCheck2,
   CalendarDays,
   Camera,
   Clapperboard,
@@ -29,6 +30,7 @@ const FEATURE_ICONS = {
   Camera,
   Clapperboard,
   CalendarDays,
+  CalendarCheck2,
   BellRing,
   Bot,
 };
@@ -59,7 +61,7 @@ export default function FeaturesSection({ onSelectDemoMode }) {
         <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl">
             <p className="font-mono text-xs font-medium uppercase tracking-wider text-sky-400">
-              13 Fitur Utama
+              14 Fitur Utama
             </p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-4xl">
               Semua aktivitas penting, satu kapsul di atas layar.

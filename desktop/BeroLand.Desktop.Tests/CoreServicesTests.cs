@@ -84,4 +84,57 @@ public class CoreServicesTests
         Assert.Equal("1.5 KB", FileShelfService.FormatSize(1536));
         Assert.Equal("2.0 MB", FileShelfService.FormatSize(2 * 1024 * 1024));
     }
+
+    [Fact]
+    public void TodoService_AddsTogglesRemovesAndPersistsItems()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"beroland-todo-test-{Guid.NewGuid():N}.json");
+        try
+        {
+            var svc = new TodoService(tempPath);
+            Assert.Empty(svc.Items);
+            Assert.Null(svc.Add("   "));
+
+            var first = svc.Add("Kirim update BeroLand");
+            var second = svc.Add("Review UI Kalender");
+            Assert.NotNull(first);
+            Assert.NotNull(second);
+            Assert.Equal(2, svc.PendingCount);
+            Assert.Equal("Review UI Kalender", svc.Items[0].Title);
+
+            Assert.True(svc.Toggle(first!.Id));
+            Assert.Equal(1, svc.PendingCount);
+
+            // Reload from disk to verify persistence
+            var reloaded = new TodoService(tempPath);
+            Assert.Equal(2, reloaded.Items.Count);
+            Assert.Equal(1, reloaded.PendingCount);
+
+            Assert.Equal(1, reloaded.ClearCompleted());
+            Assert.Single(reloaded.Items);
+            Assert.True(reloaded.Remove(second!.Id));
+            Assert.Empty(reloaded.Items);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
+
+    [Fact]
+    public void CalendarHolidayService_FormatsTodaySummaryAndGrid()
+    {
+        var cal = new CalendarHolidayService();
+        var today = new DateOnly(2026, 12, 6);
+
+        Assert.Equal("Minggu, 6 Desember 2026", CalendarHolidayService.FormatHeaderDate(today));
+        Assert.Equal("Tidak ada acara. Libur: Natal - Jum, 25 Des (19 hari lagi)", cal.GetTodaySummary(today));
+
+        var grid = cal.BuildMonthGrid(2026, 12, today);
+        Assert.Equal(42, grid.Count);
+        Assert.Equal(new DateOnly(2026, 11, 30), grid[0].Date);
+        Assert.False(grid[0].IsCurrentMonth);
+        Assert.True(grid.Single(c => c.Date == today).IsToday);
+        Assert.Equal("Natal", grid.Single(c => c.Date == new DateOnly(2026, 12, 25)).Holiday?.Name);
+    }
 }

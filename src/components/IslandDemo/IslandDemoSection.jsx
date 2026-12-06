@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   BellRing,
   Bot,
+  CalendarCheck2,
   Camera,
   ClipboardList,
   Eye,
@@ -21,6 +22,7 @@ import { DEMO_MODES } from '../../data/features';
 import DynamicIsland from './DynamicIsland';
 
 const MODE_ICONS = {
+  today: CalendarCheck2,
   robot: Bot,
   music: Music,
   meeting: Mic,

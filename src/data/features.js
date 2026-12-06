@@ -3,6 +3,12 @@
  */
 export const DEMO_MODES = [
   {
+    id: 'today',
+    label: 'Hari ini & Tugas',
+    shortLabel: 'Hari ini',
+    accent: '#34D399',
+  },
+  {
     id: 'robot',
     label: 'Robot Kecil',
     shortLabel: 'Robot',
@@ -197,6 +203,16 @@ export const FEATURES = [
     demoMode: 'robot',
     icon: 'Bot',
     category: 'Personal',
+    featured: true,
+  },
+  {
+    id: 'today-todo',
+    title: 'Kalender & Daftar Tugas',
+    description:
+      'Pantau kalender bulanan, info hari libur nasional, dan catat daftar tugas (to-do) harian langsung dari kapsul atas layar.',
+    demoMode: 'today',
+    icon: 'CalendarCheck2',
+    category: 'Produktivitas',
     featured: true,
   },
 ];

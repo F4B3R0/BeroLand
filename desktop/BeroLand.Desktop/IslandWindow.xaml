@@ -2,8 +2,8 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="BeroLand"
-        Width="472"
-        Height="296"
+        Width="524"
+        Height="340"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -83,6 +83,7 @@
                         </Grid.ColumnDefinitions>
 
                         <WrapPanel x:Name="TabStrip" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="TabToday" Content="Hari ini" Style="{StaticResource TabChipButtonStyle}" Tag="today" Click="ModeTab_Click" Margin="0,0,2,0" />
                             <Button x:Name="TabRobot" Content="Robot" Style="{StaticResource TabChipButtonStyle}" Tag="robot" Click="ModeTab_Click" Margin="0,0,2,0" />
                             <Button x:Name="TabMusic" Content="Musik" Style="{StaticResource TabChipButtonStyle}" Tag="music" Click="ModeTab_Click" Margin="0,0,2,0" />
                             <Button x:Name="TabPomodoro" Content="Fokus" Style="{StaticResource TabChipButtonStyle}" Tag="pomodoro" Click="ModeTab_Click" Margin="0,0,2,0" />
@@ -101,8 +102,203 @@
                                 Click="CollapseButton_Click" />
                     </Grid>
 
+                    <!-- PANEL 0: HARI INI (KALENDER + TUGAS / TO-DO) -->
+                    <Grid x:Name="PanelToday" Grid.Row="1">
+                        <Border Background="{StaticResource CardBgBrush}" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" Padding="12,10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- Date + Location Header -->
+                                <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="2,0,0,8">
+                                    <TextBlock x:Name="TodayHeaderDateText"
+                                               Text="Minggu, 6 Desember 2026"
+                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                               FontSize="12.5"
+                                               FontWeight="Bold"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock x:Name="TodayLocationText"
+                                               Text="  ·  Indonesia"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               FontSize="11"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <!-- Two-Column Body: Calendar (Left) + Hari ini & Tugas (Right) -->
+                                <Grid Grid.Row="1">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="206" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Left Column: Mini Calendar -->
+                                    <Grid Grid.Column="0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+
+                                        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                            <Button Content="‹"
+                                                    Style="{StaticResource TabChipButtonStyle}"
+                                                    Padding="6,1"
+                                                    FontSize="13"
+                                                    DockPanel.Dock="Left"
+                                                    Click="CalendarPrevMonth_Click" />
+                                            <Button Content="›"
+                                                    Style="{StaticResource TabChipButtonStyle}"
+                                                    Padding="6,1"
+                                                    FontSize="13"
+                                                    DockPanel.Dock="Right"
+                                                    Click="CalendarNextMonth_Click" />
+                                            <TextBlock x:Name="CalendarMonthText"
+                                                       Text="Desember 2026"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                        </DockPanel>
+
+                                        <UniformGrid Grid.Row="1" Columns="7" Margin="0,0,0,3">
+                                            <TextBlock Text="Sen" Foreground="{StaticResource TextSecondaryBrush}" FontSize="9.5" HorizontalAlignment="Center" />
+                                            <TextBlock Text="Sel" Foreground="{StaticResource TextSecondaryBrush}" FontSize="9.5" HorizontalAlignment="Center" />
+                                            <TextBlock Text="Rab" Foreground="{StaticResource TextSecondaryBrush}" FontSize="9.5" HorizontalAlignment="Center" />
+                                            <TextBlock Text="Kam" Foreground="{StaticResource TextSecondaryBrush}" FontSize="9.5" HorizontalAlignment="Center" />
+                                            <TextBlock Text="Jum" Foreground="{StaticResource TextSecondaryBrush}" FontSize="9.5" HorizontalAlignment="Center" />
+                                            <TextBlock Text="Sab" Foreground="{StaticResource TextSecondaryBrush}" FontSize="9.5" HorizontalAlignment="Center" />
+                                            <TextBlock Text="Min" Foreground="{StaticResource TextSecondaryBrush}" FontSize="9.5" HorizontalAlignment="Center" />
+                                        </UniformGrid>
+
+                                        <UniformGrid x:Name="CalendarDaysGrid" Grid.Row="2" Columns="7" Rows="6" />
+                                    </Grid>
+
+                                    <!-- Subtle Vertical Divider -->
+                                    <Border Grid.Column="1" Width="1" Background="#1AFFFFFF" Margin="10,2,10,2" />
+
+                                    <!-- Right Column: Hari ini + Tugas -->
+                                    <Grid Grid.Column="2">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+
+                                        <!-- Hari ini / Holiday Summary -->
+                                        <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                                            <TextBlock Text="Hari ini"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       FontSize="11.5"
+                                                       FontWeight="Bold" />
+                                            <TextBlock x:Name="TodaySummaryText"
+                                                       Text="Tidak ada acara."
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       FontSize="10.5"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,2,0,0" />
+                                        </StackPanel>
+
+                                        <!-- Tugas Header -->
+                                        <DockPanel Grid.Row="1" Margin="0,0,0,4">
+                                            <TextBlock Text="Tugas"
+                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                       FontSize="11.5"
+                                                       FontWeight="Bold"
+                                                       VerticalAlignment="Center" />
+                                            <Button x:Name="TodoClearDoneBtn"
+                                                    Content="Hapus selesai"
+                                                    Style="{StaticResource TabChipButtonStyle}"
+                                                    Padding="6,1"
+                                                    FontSize="9.5"
+                                                    HorizontalAlignment="Right"
+                                                    Visibility="Collapsed"
+                                                    Click="TodoClearDone_Click" />
+                                        </DockPanel>
+
+                                        <!-- Empty State (Amber Glowing Pills) + Task List -->
+                                        <Grid Grid.Row="2">
+                                            <StackPanel x:Name="TodoEmptyState"
+                                                        HorizontalAlignment="Center"
+                                                        VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,6">
+                                                    <Border Width="7" Height="15" CornerRadius="3.5" Background="#FFFB923C" Margin="0,0,5,0">
+                                                        <Border.Effect>
+                                                            <DropShadowEffect Color="#FFFB923C" BlurRadius="10" ShadowDepth="0" Opacity="0.85" />
+                                                        </Border.Effect>
+                                                    </Border>
+                                                    <Border Width="7" Height="15" CornerRadius="3.5" Background="#FFFB923C">
+                                                        <Border.Effect>
+                                                            <DropShadowEffect Color="#FFFB923C" BlurRadius="10" ShadowDepth="0" Opacity="0.85" />
+                                                        </Border.Effect>
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="Belum ada tugas"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                                           FontSize="11"
+                                                           HorizontalAlignment="Center" />
+                                            </StackPanel>
+
+                                            <ScrollViewer x:Name="TodoListScroll"
+                                                          VerticalScrollBarVisibility="Auto"
+                                                          Visibility="Collapsed">
+                                                <StackPanel x:Name="TodoListPanel" />
+                                            </ScrollViewer>
+                                        </Grid>
+
+                                        <!-- Bottom Input: Tambah tugas... -->
+                                        <Border Grid.Row="3"
+                                                Background="#18FFFFFF"
+                                                BorderBrush="#22FFFFFF"
+                                                BorderThickness="1"
+                                                CornerRadius="10"
+                                                Padding="8,4"
+                                                Margin="0,6,0,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+
+                                                <TextBlock x:Name="TodoPlaceholderText"
+                                                           Text="Tambah tugas..."
+                                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center"
+                                                           IsHitTestVisible="False" />
+
+                                                <TextBox x:Name="TodoInputBox"
+                                                         Background="Transparent"
+                                                         BorderThickness="0"
+                                                         Foreground="{StaticResource TextPrimaryBrush}"
+                                                         CaretBrush="{StaticResource AccentSkyBrush}"
+                                                         FontSize="11"
+                                                         VerticalAlignment="Center"
+                                                         TextChanged="TodoInputBox_TextChanged"
+                                                         KeyDown="TodoInputBox_KeyDown" />
+
+                                                <Button Grid.Column="1"
+                                                        Content="+"
+                                                        ToolTip="Tambah tugas"
+                                                        Style="{StaticResource TabChipButtonStyle}"
+                                                        Padding="6,0"
+                                                        FontSize="13"
+                                                        FontWeight="Bold"
+                                                        Click="TodoAddButton_Click" />
+                                            </Grid>
+                                        </Border>
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
                     <!-- PANEL 1: ROBOT KECIL -->
-                    <Grid x:Name="PanelRobot" Grid.Row="1">
+                    <Grid x:Name="PanelRobot" Grid.Row="1" Visibility="Collapsed">
                         <Border Background="{StaticResource CardBgBrush}" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" Padding="16">
                             <Grid>
                                 <Grid.RowDefinitions>
