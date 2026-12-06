@@ -256,9 +256,11 @@
                                                 BorderBrush="#22FFFFFF"
                                                 BorderThickness="1"
                                                 CornerRadius="10"
-                                                Padding="8,4"
-                                                Margin="0,6,0,0">
-                                            <Grid>
+                                                Padding="8,3"
+                                                Margin="0,6,0,0"
+                                                Cursor="IBeam"
+                                                MouseLeftButtonDown="TodoInputContainer_MouseLeftButtonDown">
+                                            <Grid MinHeight="22">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="Auto" />
@@ -277,9 +279,12 @@
                                                          Foreground="{StaticResource TextPrimaryBrush}"
                                                          CaretBrush="{StaticResource AccentSkyBrush}"
                                                          FontSize="11"
-                                                         VerticalAlignment="Center"
+                                                         MinHeight="22"
+                                                         VerticalAlignment="Stretch"
+                                                         VerticalContentAlignment="Center"
+                                                         AcceptsReturn="False"
                                                          TextChanged="TodoInputBox_TextChanged"
-                                                         KeyDown="TodoInputBox_KeyDown" />
+                                                         PreviewKeyDown="TodoInputBox_PreviewKeyDown" />
 
                                                 <Button Grid.Column="1"
                                                         Content="+"
@@ -297,35 +302,141 @@
                         </Border>
                     </Grid>
 
-                    <!-- PANEL 1: ROBOT KECIL -->
+                    <!-- PANEL 1: ROBOT KECIL & SINKRONISASI PERANGKAT -->
                     <Grid x:Name="PanelRobot" Grid.Row="1" Visibility="Collapsed">
-                        <Border Background="{StaticResource CardBgBrush}" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" Padding="16">
+                        <Border Background="{StaticResource CardBgBrush}" CornerRadius="16" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="1" Padding="14,10">
                             <Grid>
                                 <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <Border Background="#FF07090E" CornerRadius="18" Padding="24,14" BorderBrush="#2238BDF8" BorderThickness="1" Cursor="Hand" MouseLeftButtonUp="RobotFace_Click">
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                            <Border x:Name="RobotEyeLeft" Width="18" Height="26" CornerRadius="9" Background="{StaticResource AccentSkyBrush}" Margin="0,0,18,0" />
-                                            <Border x:Name="RobotEyeRight" Width="18" Height="26" CornerRadius="9" Background="{StaticResource AccentSkyBrush}" />
+                                <!-- Top: Robot Face + Mood + Sync Status -->
+                                <Grid Grid.Row="0" Margin="0,0,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Background="#FF07090E" CornerRadius="14" Padding="16,10" BorderBrush="#2238BDF8" BorderThickness="1" Cursor="Hand" MouseLeftButtonUp="RobotFace_Click">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Border x:Name="RobotEyeLeft" Width="13" Height="22" CornerRadius="6.5" Background="{StaticResource AccentSkyBrush}" Margin="0,0,12,0" />
+                                            <Border x:Name="RobotEyeRight" Width="13" Height="22" CornerRadius="6.5" Background="{StaticResource AccentSkyBrush}" />
                                         </StackPanel>
                                     </Border>
-                                    <TextBlock x:Name="RobotMoodText"
-                                               Text="BeroBot · Senang menemanimu bekerja"
-                                               Foreground="{StaticResource TextPrimaryBrush}"
-                                               FontSize="12.5"
-                                               FontWeight="SemiBold"
-                                               HorizontalAlignment="Center"
-                                               Margin="0,10,0,0" />
-                                </StackPanel>
 
-                                <DockPanel Grid.Row="1" Margin="0,8,0,0">
-                                    <TextBlock Text="Klik wajah robot untuk ganti ekspresi" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11" VerticalAlignment="Center" />
-                                    <Button Content="Sapa Robot" Style="{StaticResource PrimaryPillButtonStyle}" HorizontalAlignment="Right" Click="RobotFaceButton_Click" />
-                                </DockPanel>
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="12,0,8,0">
+                                        <TextBlock x:Name="RobotMoodText"
+                                                   Text="BeroBot · Senang menemanimu bekerja"
+                                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                                   FontSize="12"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock x:Name="RobotSyncStatusText"
+                                                   Text="● Sinkronisasi lokal aktif"
+                                                   Foreground="{StaticResource AccentEmeraldBrush}"
+                                                   FontSize="10.5"
+                                                   Margin="0,3,0,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+
+                                    <Button Grid.Column="2"
+                                            Content="Ganti Ekspresi"
+                                            Style="{StaticResource PrimaryPillButtonStyle}"
+                                            Padding="10,5"
+                                            FontSize="11"
+                                            VerticalAlignment="Center"
+                                            Click="RobotFaceButton_Click" />
+                                </Grid>
+
+                                <!-- Middle: Live Settings (Eye Color, Blink Speed, Auto-React) -->
+                                <Grid Grid.Row="1" VerticalAlignment="Center" Margin="0,2,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="Warna:" Foreground="{StaticResource TextSecondaryBrush}" FontSize="10.5" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                        <Button Style="{StaticResource TabChipButtonStyle}" Tag="#38BDF8" Padding="3" Margin="0,0,4,0" ToolTip="Biru Langit" Click="RobotColor_Click">
+                                            <Border Width="14" Height="14" CornerRadius="7" Background="#FF38BDF8" />
+                                        </Button>
+                                        <Button Style="{StaticResource TabChipButtonStyle}" Tag="#34D399" Padding="3" Margin="0,0,4,0" ToolTip="Hijau Emerald" Click="RobotColor_Click">
+                                            <Border Width="14" Height="14" CornerRadius="7" Background="#FF34D399" />
+                                        </Button>
+                                        <Button Style="{StaticResource TabChipButtonStyle}" Tag="#FBBF24" Padding="3" Margin="0,0,4,0" ToolTip="Kuning Amber" Click="RobotColor_Click">
+                                            <Border Width="14" Height="14" CornerRadius="7" Background="#FFFBBF24" />
+                                        </Button>
+                                        <Button Style="{StaticResource TabChipButtonStyle}" Tag="#818CF8" Padding="3" Margin="0,0,4,0" ToolTip="Ungu Indigo" Click="RobotColor_Click">
+                                            <Border Width="14" Height="14" CornerRadius="7" Background="#FF818CF8" />
+                                        </Button>
+                                        <Button Style="{StaticResource TabChipButtonStyle}" Tag="#FB7185" Padding="3" ToolTip="Merah Mawar" Click="RobotColor_Click">
+                                            <Border Width="14" Height="14" CornerRadius="7" Background="#FFFB7185" />
+                                        </Button>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button x:Name="RobotBlinkSpeedBtn"
+                                                Content="Kedip: Normal"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                Padding="8,4"
+                                                FontSize="10.5"
+                                                Margin="0,0,6,0"
+                                                Click="RobotBlinkSpeed_Click" />
+                                        <Button x:Name="RobotAutoReactBtn"
+                                                Content="Auto-React: ON"
+                                                Style="{StaticResource PillButtonStyle}"
+                                                Padding="8,4"
+                                                FontSize="10.5"
+                                                Click="RobotAutoReact_Click" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Bottom: Device Endpoint Sync Bar -->
+                                <Grid Grid.Row="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Background="#18FFFFFF"
+                                            BorderBrush="#22FFFFFF"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            Padding="8,3"
+                                            Margin="0,0,8,0"
+                                            Cursor="IBeam"
+                                            MouseLeftButtonDown="RobotEndpointContainer_MouseLeftButtonDown">
+                                        <Grid MinHeight="22">
+                                            <TextBlock x:Name="RobotEndpointPlaceholder"
+                                                       Text="Endpoint robot (opsional, mis. http://192.168.4.1/api/robot)"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       FontSize="10.5"
+                                                       VerticalAlignment="Center"
+                                                       IsHitTestVisible="False" />
+                                            <TextBox x:Name="RobotEndpointBox"
+                                                     Background="Transparent"
+                                                     BorderThickness="0"
+                                                     Foreground="{StaticResource TextPrimaryBrush}"
+                                                     CaretBrush="{StaticResource AccentSkyBrush}"
+                                                     FontSize="10.5"
+                                                     MinHeight="22"
+                                                     VerticalAlignment="Stretch"
+                                                     VerticalContentAlignment="Center"
+                                                     TextChanged="RobotEndpointBox_TextChanged"
+                                                     PreviewKeyDown="RobotEndpointBox_PreviewKeyDown" />
+                                        </Grid>
+                                    </Border>
+
+                                    <Button Grid.Column="1"
+                                            Content="Kirim ke Robot"
+                                            Style="{StaticResource PrimaryPillButtonStyle}"
+                                            Padding="10,5"
+                                            FontSize="10.5"
+                                            Click="RobotSyncNow_Click" />
+                                </Grid>
                             </Grid>
                         </Border>
                     </Grid>

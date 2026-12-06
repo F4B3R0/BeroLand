@@ -137,4 +137,46 @@ public class CoreServicesTests
         Assert.True(grid.Single(c => c.Date == today).IsToday);
         Assert.Equal("Natal", grid.Single(c => c.Date == new DateOnly(2026, 12, 25)).Holiday?.Name);
     }
+
+    [Fact]
+    public async Task RobotDeviceService_PersistsAndSendsSettingsToRemoteEndpoint()
+    {
+        var tempPath = Path.Combine(Path.GetTempPath(), $"beroland-robot-test-{Guid.NewGuid():N}.json");
+        string? sentUrl = null;
+        string? sentPayload = null;
+
+        try
+        {
+            var svc = new RobotDeviceService(tempPath, (url, payload, _) =>
+            {
+                sentUrl = url;
+                sentPayload = payload;
+                return Task.FromResult(true);
+            });
+
+            var status = await svc.UpdateSettingsAsync(s => s with
+            {
+                MoodIndex = 2,
+                EyeColorHex = "#34D399",
+                BlinkIntervalMs = 2200,
+                DeviceEndpoint = "http://192.168.4.1/api/robot",
+            }, pendingTasks: 3);
+
+            Assert.True(status.IsRemoteConfigured);
+            Assert.True(status.IsSuccess);
+            Assert.Equal("http://192.168.4.1/api/robot", sentUrl);
+            Assert.Contains("#34D399", sentPayload);
+            Assert.Contains("\"pendingTasks\":3", sentPayload);
+
+            var reloaded = new RobotDeviceService(tempPath);
+            Assert.Equal(2, reloaded.Settings.MoodIndex);
+            Assert.Equal("#34D399", reloaded.Settings.EyeColorHex);
+            Assert.Equal(2200, reloaded.Settings.BlinkIntervalMs);
+            Assert.Equal("http://192.168.4.1/api/robot", reloaded.Settings.DeviceEndpoint);
+        }
+        finally
+        {
+            if (File.Exists(tempPath)) File.Delete(tempPath);
+        }
+    }
 }

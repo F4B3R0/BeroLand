@@ -36,7 +36,13 @@ public partial class App : System.Windows.Application
         menu.Items.Add(toggleItem);
 
         var expandItem = new Forms.ToolStripMenuItem("Perluas / Ringkas Kapsul");
-        expandItem.Click += (_, _) => Dispatcher.Invoke(() => _islandWindow?.ToggleExpanded());
+        expandItem.Click += (_, _) => Dispatcher.Invoke(() =>
+        {
+            if (_islandWindow is null) return;
+            if (!_islandWindow.IsVisible) _islandWindow.Show();
+            _islandWindow.ToggleExpanded();
+            _islandWindow.Activate();
+        });
         menu.Items.Add(expandItem);
 
         menu.Items.Add(new Forms.ToolStripSeparator());

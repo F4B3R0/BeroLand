@@ -12,6 +12,7 @@ public sealed class TodoService
 
     public IReadOnlyList<TodoItem> Items => _items;
     public int PendingCount => _items.Count(i => !i.IsDone);
+    public event Action? Changed;
 
     public TodoService(string? storagePath = null)
     {
@@ -36,6 +37,7 @@ public sealed class TodoService
 
         _items.Insert(0, item);
         Save();
+        Changed?.Invoke();
         return item;
     }
 
@@ -47,20 +49,29 @@ public sealed class TodoService
         var current = _items[idx];
         _items[idx] = current with { IsDone = !current.IsDone };
         Save();
+        Changed?.Invoke();
         return true;
     }
 
     public bool Remove(string id)
     {
         var removed = _items.RemoveAll(i => i.Id == id) > 0;
-        if (removed) Save();
+        if (removed)
+        {
+            Save();
+            Changed?.Invoke();
+        }
         return removed;
     }
 
     public int ClearCompleted()
     {
         var removed = _items.RemoveAll(i => i.IsDone);
-        if (removed > 0) Save();
+        if (removed > 0)
+        {
+            Save();
+            Changed?.Invoke();
+        }
         return removed;
     }
 

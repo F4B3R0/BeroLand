@@ -30,6 +30,7 @@ public partial class IslandWindow : Window
 
     private readonly TodoService _todoService = new();
     private readonly CalendarHolidayService _calendarService = new();
+    private readonly RobotDeviceService _robotDevice = new();
     private readonly PrayerScheduleService _prayerService = new();
     private readonly PomodoroEngine _pomodoro = new();
     private readonly EyeRestEngine _eyeRest = new();
@@ -42,19 +43,11 @@ public partial class IslandWindow : Window
     private readonly DispatcherTimer _blinkTimer;
 
     private bool _isExpanded;
+    private DateTime _lastExpandedUtc = DateTime.MinValue;
     private string _activeMode = "today";
     private DateOnly _calendarMonth = new(DateTime.Now.Year, DateTime.Now.Month, 1);
     private DateOnly _lastRenderedDay = DateOnly.FromDateTime(DateTime.Now);
-    private int _robotMoodIndex;
     private MediaSnapshot _lastMedia = new(false, "Belum ada musik diputar", "", false, "");
-
-    private static readonly (string Label, double EyeHeight, Color EyeColor)[] RobotMoods =
-    {
-        ("BeroBot · Senang menemanimu bekerja", 26, Color.FromRgb(56, 189, 248)),
-        ("BeroBot · Wah! Ada tugas seru nih", 30, Color.FromRgb(52, 211, 153)),
-        ("BeroBot · Jangan lupa minum & istirahat ya", 14, Color.FromRgb(251, 191, 36)),
-        ("BeroBot · Mode fokus penuh aktif!", 22, Color.FromRgb(129, 140, 248)),
-    };
 
     public IslandWindow()
     {
@@ -69,12 +62,28 @@ public partial class IslandWindow : Window
         _mediaAndClipboardTimer.Tick += async (_, _) => await PollWindowsSignalsAsync();
         _mediaAndClipboardTimer.Start();
 
-        _blinkTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4.2) };
+        _blinkTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(_robotDevice.Settings.BlinkIntervalMs) };
         _blinkTimer.Tick += BlinkTimer_Tick;
         _blinkTimer.Start();
 
+        _todoService.Changed += () => Dispatcher.Invoke(() =>
+        {
+            RenderTodoList();
+            UpdateCompactSummary();
+            if (_robotDevice.Settings.AutoReact)
+            {
+                _ = _robotDevice.SyncToDeviceAsync(_todoService.PendingCount);
+            }
+        });
+
+        _robotDevice.SettingsChanged += settings => Dispatcher.Invoke(() => ApplyRobotVisuals(settings));
+        _robotDevice.SyncStatusChanged += status => Dispatcher.Invoke(() => ApplyRobotSyncStatus(status));
+
         RenderTodayCalendar();
         RenderTodoList();
+        ApplyRobotVisuals(_robotDevice.Settings);
+        ApplyRobotSyncStatus(_robotDevice.LastSyncStatus);
+        RobotEndpointBox.Text = _robotDevice.Settings.DeviceEndpoint;
         RenderPrayerView();
         RenderClipboardList();
         RenderShelfList();
@@ -107,6 +116,12 @@ public partial class IslandWindow : Window
 
         CompactView.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
         ExpandedView.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+
+        if (expanded)
+        {
+            _lastExpandedUtc = DateTime.UtcNow;
+            Activate();
+        }
     }
 
     private void CapsuleBorder_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
@@ -114,6 +129,7 @@ public partial class IslandWindow : Window
         if (!_isExpanded)
         {
             SetExpanded(true);
+            e.Handled = true;
         }
     }
 
@@ -125,7 +141,7 @@ public partial class IslandWindow : Window
 
     private void Window_Deactivated(object? sender, EventArgs e)
     {
-        if (_isExpanded)
+        if (_isExpanded && (DateTime.UtcNow - _lastExpandedUtc).TotalMilliseconds > 300)
         {
             SetExpanded(false);
         }
@@ -133,6 +149,7 @@ public partial class IslandWindow : Window
 
     private void ModeTab_Click(object sender, RoutedEventArgs e)
     {
+        e.Handled = true;
         if (sender is Button btn && btn.Tag is string mode)
         {
             SwitchMode(mode);
@@ -165,9 +182,18 @@ public partial class IslandWindow : Window
             if (child is Button btn && btn.Tag is string tag)
             {
                 var isSelected = tag == _activeMode;
-                btn.Background = isSelected ? activeBg : Brushes.Transparent;
-                btn.BorderBrush = isSelected ? activeBorder : Brushes.Transparent;
-                btn.Foreground = isSelected ? activeFg : idleFg;
+                if (isSelected)
+                {
+                    btn.Background = activeBg;
+                    btn.BorderBrush = activeBorder;
+                    btn.Foreground = activeFg;
+                }
+                else
+                {
+                    btn.ClearValue(BackgroundProperty);
+                    btn.ClearValue(BorderBrushProperty);
+                    btn.ClearValue(ForegroundProperty);
+                }
             }
         }
     }
@@ -354,6 +380,13 @@ public partial class IslandWindow : Window
         }
     }
 
+    private void TodoInputContainer_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        Activate();
+        TodoInputBox.Focus();
+        Keyboard.Focus(TodoInputBox);
+    }
+
     private void TodoInputBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         TodoPlaceholderText.Visibility = string.IsNullOrEmpty(TodoInputBox.Text)
@@ -361,7 +394,7 @@ public partial class IslandWindow : Window
             : Visibility.Collapsed;
     }
 
-    private void TodoInputBox_KeyDown(object sender, KeyEventArgs e)
+    private void TodoInputBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Enter)
         {
@@ -372,14 +405,15 @@ public partial class IslandWindow : Window
 
     private void TodoAddButton_Click(object sender, RoutedEventArgs e)
     {
+        e.Handled = true;
         AddTodoFromInput();
+        TodoInputBox.Focus();
     }
 
     private void TodoClearDone_Click(object sender, RoutedEventArgs e)
     {
+        e.Handled = true;
         _todoService.ClearCompleted();
-        RenderTodoList();
-        UpdateCompactSummary();
     }
 
     private void AddTodoFromInput()
@@ -387,8 +421,6 @@ public partial class IslandWindow : Window
         if (_todoService.Add(TodoInputBox.Text) is not null)
         {
             TodoInputBox.Clear();
-            RenderTodoList();
-            UpdateCompactSummary();
         }
     }
 
@@ -439,11 +471,10 @@ public partial class IslandWindow : Window
                 Foreground = emeraldBrush,
                 Style = (Style)FindResource("TabChipButtonStyle"),
             };
-            checkBtn.Click += (_, _) =>
+            checkBtn.Click += (_, e) =>
             {
+                e.Handled = true;
                 _todoService.Toggle(item.Id);
-                RenderTodoList();
-                UpdateCompactSummary();
             };
             Grid.SetColumn(checkBtn, 0);
             grid.Children.Add(checkBtn);
@@ -470,11 +501,10 @@ public partial class IslandWindow : Window
                 Margin = new Thickness(4, 0, 0, 0),
                 ToolTip = "Hapus tugas",
             };
-            deleteBtn.Click += (_, _) =>
+            deleteBtn.Click += (_, e) =>
             {
+                e.Handled = true;
                 _todoService.Remove(item.Id);
-                RenderTodoList();
-                UpdateCompactSummary();
             };
             Grid.SetColumn(deleteBtn, 2);
             grid.Children.Add(deleteBtn);
@@ -484,7 +514,7 @@ public partial class IslandWindow : Window
         }
     }
 
-    // --- Robot Mode ---
+    // --- Robot Mode & Real-time Device Sync ---
 
     private void BlinkTimer_Tick(object? sender, EventArgs e)
     {
@@ -497,31 +527,129 @@ public partial class IslandWindow : Window
 
         if (_isExpanded && _activeMode == "robot")
         {
-            var moodHeight = RobotMoods[_robotMoodIndex].EyeHeight;
+            var moodHeight = _robotDevice.CurrentMood.EyeHeight;
             var bigBlink = new DoubleAnimation(moodHeight, 4, TimeSpan.FromMilliseconds(95)) { AutoReverse = true };
             RobotEyeLeft.BeginAnimation(HeightProperty, bigBlink);
             RobotEyeRight.BeginAnimation(HeightProperty, bigBlink);
         }
     }
 
-    private void RobotFace_Click(object sender, MouseButtonEventArgs e)
+    private async void RobotFace_Click(object sender, MouseButtonEventArgs e)
     {
         e.Handled = true;
-        CycleRobotMood();
+        await _robotDevice.CycleMoodAsync(_todoService.PendingCount);
     }
 
-    private void RobotFaceButton_Click(object sender, RoutedEventArgs e) => CycleRobotMood();
-
-    private void CycleRobotMood()
+    private async void RobotFaceButton_Click(object sender, RoutedEventArgs e)
     {
-        _robotMoodIndex = (_robotMoodIndex + 1) % RobotMoods.Length;
-        var mood = RobotMoods[_robotMoodIndex];
+        e.Handled = true;
+        await _robotDevice.CycleMoodAsync(_todoService.PendingCount);
+    }
+
+    private async void RobotColor_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (sender is Button btn && btn.Tag is string hex)
+        {
+            await _robotDevice.UpdateSettingsAsync(s => s with { EyeColorHex = hex }, _todoService.PendingCount);
+        }
+    }
+
+    private async void RobotBlinkSpeed_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        var current = _robotDevice.Settings.BlinkIntervalMs;
+        var nextMs = current switch
+        {
+            <= 2500 => 4200,
+            <= 5000 => 6500,
+            _ => 2200,
+        };
+        await _robotDevice.UpdateSettingsAsync(s => s with { BlinkIntervalMs = nextMs }, _todoService.PendingCount);
+    }
+
+    private async void RobotAutoReact_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        await _robotDevice.UpdateSettingsAsync(s => s with { AutoReact = !s.AutoReact }, _todoService.PendingCount);
+    }
+
+    private void RobotEndpointContainer_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        Activate();
+        RobotEndpointBox.Focus();
+        Keyboard.Focus(RobotEndpointBox);
+    }
+
+    private void RobotEndpointBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        RobotEndpointPlaceholder.Visibility = string.IsNullOrEmpty(RobotEndpointBox.Text)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+    }
+
+    private async void RobotEndpointBox_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await SaveAndSyncRobotEndpointAsync();
+        }
+    }
+
+    private async void RobotSyncNow_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        await SaveAndSyncRobotEndpointAsync();
+    }
+
+    private Task SaveAndSyncRobotEndpointAsync()
+    {
+        var endpoint = RobotEndpointBox.Text?.Trim() ?? "";
+        return _robotDevice.UpdateSettingsAsync(s => s with { DeviceEndpoint = endpoint }, _todoService.PendingCount);
+    }
+
+    private void ApplyRobotVisuals(RobotSettings settings)
+    {
+        var mood = _robotDevice.CurrentMood;
         RobotMoodText.Text = mood.Label;
-        var brush = new SolidColorBrush(mood.EyeColor);
-        RobotEyeLeft.Background = brush;
-        RobotEyeRight.Background = brush;
+
+        Brush eyeBrush;
+        try
+        {
+            var parsed = (Color)System.Windows.Media.ColorConverter.ConvertFromString(settings.EyeColorHex);
+            eyeBrush = new SolidColorBrush(parsed);
+        }
+        catch
+        {
+            eyeBrush = (Brush)FindResource("AccentSkyBrush");
+        }
+
+        RobotEyeLeft.Background = eyeBrush;
+        RobotEyeRight.Background = eyeBrush;
         RobotEyeLeft.Height = mood.EyeHeight;
         RobotEyeRight.Height = mood.EyeHeight;
+
+        CompactEyeLeft.Background = eyeBrush;
+        CompactEyeRight.Background = eyeBrush;
+
+        _blinkTimer.Interval = TimeSpan.FromMilliseconds(settings.BlinkIntervalMs);
+
+        RobotBlinkSpeedBtn.Content = settings.BlinkIntervalMs switch
+        {
+            <= 2500 => "Kedip: Cepat",
+            <= 5000 => "Kedip: Normal",
+            _ => "Kedip: Lambat",
+        };
+        RobotAutoReactBtn.Content = settings.AutoReact ? "Auto-React: ON" : "Auto-React: OFF";
+    }
+
+    private void ApplyRobotSyncStatus(RobotSyncStatus status)
+    {
+        RobotSyncStatusText.Text = $"● {status.Message}";
+        RobotSyncStatusText.Foreground = status.IsSuccess
+            ? (Brush)FindResource("AccentEmeraldBrush")
+            : (Brush)FindResource("AccentAmberBrush");
     }
 
     // --- Music (SMTC) ---
