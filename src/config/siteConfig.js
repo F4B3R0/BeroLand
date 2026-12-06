@@ -18,8 +18,8 @@ export const SITE_CONFIG = {
       label: 'Unduh Installer (.exe)',
       fileName: 'BeroLand-Setup-1.4.0-x64.exe',
       size: '18.4 MB',
-      // Ganti URL di bawah ini dengan tautan langsung file Installer (.exe) rilis terbaru Anda
-      url: 'https://github.com/beroland-app/beroland/releases/latest/download/BeroLand-Setup-1.4.0-x64.exe',
+      // Ganti URL di bawah ini dengan tautan langsung file Installer (.exe) saat berkas rilis sudah diunggah
+      url: 'https://github.com/F4B3R0/BeroLand/releases',
       badge: 'Direkomendasikan',
       highlights: [
         'Instalasi otomatis dengan pembaruan ringan',
@@ -31,8 +31,8 @@ export const SITE_CONFIG = {
       label: 'Unduh Portable (.zip)',
       fileName: 'BeroLand-Portable-1.4.0-x64.zip',
       size: '16.9 MB',
-      // Ganti URL di bawah ini dengan tautan langsung file Portable (.zip) rilis terbaru Anda
-      url: 'https://github.com/beroland-app/beroland/releases/latest/download/BeroLand-Portable-1.4.0-x64.zip',
+      // Ganti URL di bawah ini dengan tautan langsung file Portable (.zip) saat berkas rilis sudah diunggah
+      url: 'https://github.com/F4B3R0/BeroLand/releases',
       badge: 'Tanpa Instalasi',
       highlights: [
         'Langsung jalan dari folder mana saja atau USB',
@@ -44,12 +44,12 @@ export const SITE_CONFIG = {
 
   links: {
     // Ganti URL halaman daftar rilis & catatan pembaruan (Changelog / GitHub Releases)
-    releases: 'https://github.com/beroland-app/beroland/releases',
+    releases: 'https://github.com/F4B3R0/BeroLand/releases',
     // Ganti URL halaman pelaporan bug & permintaan fitur (GitHub Issues)
-    issues: 'https://github.com/beroland-app/beroland/issues',
+    issues: 'https://github.com/F4B3R0/BeroLand/issues',
     // Ganti URL dukungan/donasi (mis. Saweria, Trakteer, Ko-fi, atau GitHub Sponsors)
-    donation: 'https://saweria.co/beroland',
+    donation: 'https://saweria.co/F4B3R0',
     // Ganti URL repositori utama GitHub proyek BeroLand
-    github: 'https://github.com/beroland-app/beroland',
+    github: 'https://github.com/F4B3R0/BeroLand',
   },
 };
