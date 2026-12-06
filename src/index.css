@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-obsidian-base: #0A0B0F;
+  --color-obsidian-card: #12141C;
+  --color-obsidian-border: #1B1F2B;
+  --color-island-black: #000000;
+  --color-accent-primary: #38BDF8;
+  --color-accent-secondary: #0EA5E9;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-base: #0A0B0F;
+  --bg-card: #12141C;
+  --border-subtle: #1B1F2B;
+  --island-bg: #000000;
+  --island-rim: rgba(255, 255, 255, 0.12);
+  --accent-sky: #38BDF8;
+  --accent-sky-deep: #0EA5E9;
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    scroll-behavior: smooth;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+}
+
+.island-capsule {
+  background-color: var(--island-bg);
+  border: 1px solid var(--island-rim);
+  box-shadow:
+    0 20px 50px -12px rgba(0, 0, 0, 0.85),
+    0 0 0 1px rgba(255, 255, 255, 0.04) inset;
+}
+
+.island-spring {
+  transition-property: all;
+  transition-duration: 420ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .island-spring,
+  .island-spring * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
